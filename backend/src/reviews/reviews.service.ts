@@ -1,7 +1,9 @@
 import {
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Role } from '../common/enums/role.enum.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateReviewDto } from './dto/create-review.dto.js';
 
@@ -53,5 +55,25 @@ export class ReviewsService {
         },
       },
     });
+  }
+
+  async remove(recipeId: string, reviewId: string, userId: string, userRole: string) {
+    const review = await this.prisma.review.findFirst({
+      where: { id: reviewId, recipeId },
+    });
+
+    if (!review) {
+      throw new NotFoundException(`Review with ID '${reviewId}' not found`);
+    }
+
+    if (review.userId !== userId && userRole !== Role.ADMIN) {
+      throw new ForbiddenException('You do not have permission to delete this review');
+    }
+
+    await this.prisma.review.delete({
+      where: { id: reviewId },
+    });
+
+    return { message: 'Review deleted successfully' };
   }
 }

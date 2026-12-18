@@ -47,7 +47,7 @@ export interface CoffeeBean {
   roaster?: {
     id: string;
     name: string;
-    email: string;
+    email?: string;
     avatarUrl?: string;
   };
   name: string;
@@ -120,12 +120,14 @@ export interface BrewRecipe {
   difficulty: Difficulty;
   description?: string;
   isPublic: boolean;
+  isFavorited?: boolean;
   pourSteps: PourStep[];
   reviews?: Review[];
   averageRating?: number | null;
   _count?: {
     pourSteps: number;
     reviews: number;
+    favorites?: number;
   };
 }
 
@@ -169,6 +171,10 @@ export interface CreateRecipeInput {
   isPublic?: boolean;
   pourSteps: Omit<PourStep, 'id'>[];
 }
+
+export type UpdateBeanInput = Partial<CreateBeanInput>;
+
+export type UpdateRecipeInput = Partial<CreateRecipeInput>;
 
 export interface RatioCalculationResult {
   coffeeDoseGrams: number;

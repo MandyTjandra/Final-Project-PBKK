@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { AuthService } from './auth.service.js';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
@@ -13,24 +13,25 @@ describe('AuthService (Unit Tests)', () => {
   beforeEach(() => {
     mockPrisma = {
       user: {
-        findUnique: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
+        findUnique: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
       },
     };
     mockJwt = {
-      signAsync: vi.fn().mockResolvedValue('jwt_token_sample'),
-      verify: vi.fn(),
+      signAsync: jest.fn<any>().mockResolvedValue('jwt_token_sample'),
+      verify: jest.fn(),
     };
     mockConfig = {
-      get: vi.fn().mockImplementation((key: string) => {
-        if (key.includes('SECRET')) return 'super_secret';
-        if (key.includes('EXPIRATION')) return '1h';
+      get: jest.fn().mockImplementation((key: unknown) => {
+        const k = String(key);
+        if (k.includes('SECRET')) return 'super_secret';
+        if (k.includes('EXPIRATION')) return '1h';
         return null;
       }),
     };
     mockMail = {
-      sendWelcomeEmail: vi.fn().mockResolvedValue(true),
+      sendWelcomeEmail: jest.fn<any>().mockResolvedValue(true),
     };
 
     service = new AuthService(mockPrisma, mockJwt, mockConfig, mockMail);

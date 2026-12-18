@@ -54,7 +54,7 @@ export class BeansService {
         orderBy: { createdAt: 'desc' },
         include: {
           roaster: {
-            select: { id: true, name: true, email: true, avatarUrl: true },
+            select: { id: true, name: true, avatarUrl: true },
           },
           _count: {
             select: { recipes: true },
@@ -80,7 +80,7 @@ export class BeansService {
       where: { id },
       include: {
         roaster: {
-          select: { id: true, name: true, email: true, avatarUrl: true },
+          select: { id: true, name: true, avatarUrl: true },
         },
         recipes: {
           where: { isPublic: true },
@@ -121,7 +121,7 @@ export class BeansService {
       },
       include: {
         roaster: {
-          select: { id: true, name: true, email: true },
+          select: { id: true, name: true },
         },
       },
     });
@@ -130,7 +130,11 @@ export class BeansService {
   async update(id: string, userId: string, userRole: string, dto: UpdateBeanDto) {
     const bean = await this.prisma.coffeeBean.findUnique({
       where: { id },
-      include: { roaster: true },
+      include: {
+        roaster: {
+          select: { id: true, email: true, name: true },
+        },
+      },
     });
 
     if (!bean) {
@@ -182,7 +186,11 @@ export class BeansService {
   async updateStock(id: string, userId: string, userRole: string, stockGrams: number) {
     const bean = await this.prisma.coffeeBean.findUnique({
       where: { id },
-      include: { roaster: true },
+      include: {
+        roaster: {
+          select: { id: true, email: true, name: true },
+        },
+      },
     });
 
     if (!bean) {

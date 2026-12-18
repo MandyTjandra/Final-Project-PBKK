@@ -2,7 +2,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Role } from '../common/enums/role.enum.js';
 import { BrewMethod, Difficulty } from '../common/enums/coffee.enum.js';
@@ -13,14 +16,33 @@ import { UpdateRecipeDto } from './dto/update-recipe.dto.js';
 
 @Injectable()
 export class RecipesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly mailService?: MailService,
+  ) {}
 
-  async findAll(query: QueryRecipeDto) {
+  async findAll(query: QueryRecipeDto, userId?: string) {
     const page = Math.max(1, query.page || 1);
     const limit = Math.max(1, query.limit || 20);
     const skip = (page - 1) * limit;
 
-    const where: any = { isPublic: true };
+    const where: any = {};
+
+    if (query.mineOnly && userId) {
+      where.userId = userId;
+    } else {
+      where.isPublic = true;
+    }
+
+    if (query.favoritesOnly) {
+      if (!userId) {
+        return {
+          data: [],
+          meta: { total: 0, page, limit, totalPages: 0 },
+        };
+      }
+      where.favorites = { some: { userId } };
+    }
 
     if (query.search) {
       where.OR = [
@@ -58,6 +80,14 @@ export class RecipesService {
           reviews: {
             select: { rating: true },
           },
+          ...(userId
+            ? {
+                favorites: {
+                  where: { userId },
+                  select: { id: true },
+                },
+              }
+            : {}),
           _count: {
             select: { pourSteps: true, reviews: true, favorites: true },
           },
@@ -66,22 +96,24 @@ export class RecipesService {
       this.prisma.brewRecipe.count({ where }),
     ]);
 
-    // Calculate aggregate average rating for each recipe
-    const recipesWithAvgRating = items.map((recipe) => {
+    // Calculate aggregate average rating and favorite flag for each recipe
+    const recipesWithAvgRating = items.map((recipe: any) => {
       const avgRating =
         recipe.reviews.length > 0
           ? Number(
               (
-                recipe.reviews.reduce((acc, r) => acc + r.rating, 0) /
+                recipe.reviews.reduce((acc: number, r: { rating: number }) => acc + r.rating, 0) /
                 recipe.reviews.length
               ).toFixed(1),
             )
           : null;
 
-      const { reviews: _reviews, ...rest } = recipe;
+      const isFavorited = Array.isArray(recipe.favorites) ? recipe.favorites.length > 0 : false;
+      const { reviews: _reviews, favorites: _favorites, ...rest } = recipe;
       return {
         ...rest,
         averageRating: avgRating,
+        isFavorited,
       };
     });
 
@@ -96,12 +128,12 @@ export class RecipesService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, userId?: string, userRole?: string) {
     const recipe = await this.prisma.brewRecipe.findUnique({
       where: { id },
       include: {
         user: {
-          select: { id: true, name: true, email: true, avatarUrl: true },
+          select: { id: true, name: true, avatarUrl: true },
         },
         coffeeBean: true,
         pourSteps: {
@@ -113,6 +145,14 @@ export class RecipesService {
             user: { select: { id: true, name: true, avatarUrl: true } },
           },
         },
+        ...(userId
+          ? {
+              favorites: {
+                where: { userId },
+                select: { id: true },
+              },
+            }
+          : {}),
         _count: {
           select: { favorites: true },
         },
@@ -121,6 +161,13 @@ export class RecipesService {
 
     if (!recipe) {
       throw new NotFoundException(`Brew recipe with ID '${id}' not found`);
+    }
+
+    if (!recipe.isPublic && recipe.userId !== userId && userRole !== Role.ADMIN) {
+      if (!userId) {
+        throw new UnauthorizedException('Authentication required to view this private recipe');
+      }
+      throw new ForbiddenException('You do not have permission to view this private recipe');
     }
 
     const avgRating =
@@ -133,9 +180,34 @@ export class RecipesService {
           )
         : null;
 
+    const favoritesArr = (recipe as any).favorites;
+    const isFavorited = Array.isArray(favoritesArr) ? favoritesArr.length > 0 : false;
+    const { favorites: _favorites, ...safeRecipe } = recipe as any;
+
     return {
-      ...recipe,
+      ...safeRecipe,
       averageRating: avgRating,
+      isFavorited,
+    };
+  }
+
+  async sendWeeklyDigest(recipientEmail: string) {
+    const topRecipes = await this.prisma.brewRecipe.findMany({
+      where: { isPublic: true },
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+      select: { title: true },
+    });
+
+    const titles = topRecipes.map((r) => r.title);
+    const sent = this.mailService
+      ? await this.mailService.sendWeeklyBrewDigest(recipientEmail, titles)
+      : false;
+
+    return {
+      sent,
+      recipient: recipientEmail,
+      recipesIncluded: titles.length,
     };
   }
 

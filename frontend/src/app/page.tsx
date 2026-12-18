@@ -30,13 +30,18 @@ import {
   ChevronLeft,
   Droplets,
   X,
+  Heart,
+  Pencil,
+  Mail,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, resolveMediaUrl } from '../lib/api';
 import CoffeeTutorialSection from '../components/CoffeeTutorialSection';
 import {
   BrewMethod,
   BrewRecipe,
   CoffeeBean,
+  Difficulty,
+  PaginationMeta,
   ProcessMethod,
   RatioCalculationResult,
   RoastLevel,
@@ -108,19 +113,26 @@ export default function Home() {
 
   // Data State
   const [beans, setBeans] = useState<CoffeeBean[]>([]);
+  const [inventoryBeans, setInventoryBeans] = useState<CoffeeBean[]>([]);
+  const [beansMeta, setBeansMeta] = useState<PaginationMeta>({ total: 0, page: 1, limit: 8, totalPages: 1 });
   const [recipes, setRecipes] = useState<BrewRecipe[]>([]);
+  const [recipesMeta, setRecipesMeta] = useState<PaginationMeta>({ total: 0, page: 1, limit: 8, totalPages: 1 });
   const [loading, setLoading] = useState(false);
   const [backendOffline, setBackendOffline] = useState(false);
   const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Search & Filter State
+  // Search, Filter & Pagination State
   const [beanSearch, setBeanSearch] = useState('');
   const [selectedProcess, setSelectedProcess] = useState<string>('');
   const [selectedRoast, setSelectedRoast] = useState<string>('');
+  const [beansPage, setBeansPage] = useState(1);
   const [recipeSearch, setRecipeSearch] = useState('');
   const [recipeCategory, setRecipeCategory] = useState<'all' | 'manual' | 'classic' | 'trending'>('all');
   const [selectedMethod, setSelectedMethod] = useState<string>('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useState(false);
+  const [recipesPage, setRecipesPage] = useState(1);
 
   // Calculator State
   const [calcCategory, setCalcCategory] = useState<'manual' | 'classic' | 'trending'>('manual');
@@ -139,10 +151,14 @@ export default function Home() {
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewComment, setReviewComment] = useState<string>('');
 
-  // New Recipe Modal
+  // New / Edit Recipe Modal
   const [showNewRecipeModal, setShowNewRecipeModal] = useState(false);
+  const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
   const [newRecipeTitle, setNewRecipeTitle] = useState('');
+  const [newRecipeDescription, setNewRecipeDescription] = useState('');
   const [newRecipeMethod, setNewRecipeMethod] = useState<BrewMethod>('V60');
+  const [newRecipeDifficulty, setNewRecipeDifficulty] = useState<Difficulty>('BEGINNER');
+  const [newRecipeIsPublic, setNewRecipeIsPublic] = useState(true);
   const [newRecipeGrind, setNewRecipeGrind] = useState('Medium-Fine (18 Clicks)');
   const [newRecipeDose, setNewRecipeDose] = useState(15);
   const [newRecipeRatio, setNewRecipeRatio] = useState(15);
@@ -154,8 +170,9 @@ export default function Home() {
     { startTimeSeconds: 90, waterAmountMl: 90, instruction: 'Final pour up to target weight, let draw down' },
   ]);
 
-  // New Bean Modal (Roastery)
+  // New / Edit Bean Modal (Roastery)
   const [showNewBeanModal, setShowNewBeanModal] = useState(false);
+  const [editingBeanId, setEditingBeanId] = useState<string | null>(null);
   const [newBeanName, setNewBeanName] = useState('');
   const [newBeanOrigin, setNewBeanOrigin] = useState('');
   const [newBeanVarietal, setNewBeanVarietal] = useState('');
@@ -165,6 +182,7 @@ export default function Home() {
   const [newBeanThreshold, setNewBeanThreshold] = useState(500);
   const [newBeanPrice, setNewBeanPrice] = useState(140000);
   const [newBeanNotes, setNewBeanNotes] = useState('Floral, Citrus, Peach');
+  const [newBeanDescription, setNewBeanDescription] = useState('');
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string>('');
   const [isUploading, setIsUploading] = useState(false);
 
@@ -176,28 +194,48 @@ export default function Home() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [beansRes, recipesRes] = await Promise.all([
+      const useCategoryGroupClientFilter = recipeCategory !== 'all' && !selectedMethod;
+      const [beansRes, allBeansRes, recipesRes] = await Promise.all([
         api.getBeans({
           search: beanSearch,
           process: selectedProcess || undefined,
           roastLevel: selectedRoast || undefined,
-          limit: 50,
+          page: beansPage,
+          limit: 8,
         }),
+        api.getBeans({ limit: 100 }),
         api.getRecipes({
           search: recipeSearch || undefined,
           method: selectedMethod || undefined,
-          limit: 50,
+          favoritesOnly: favoritesOnly || undefined,
+          mineOnly: mineOnly || undefined,
+          page: useCategoryGroupClientFilter ? 1 : recipesPage,
+          limit: useCategoryGroupClientFilter ? 50 : 8,
         }),
       ]);
       setBeans(beansRes.data);
+      setBeansMeta(beansRes.meta);
+      setInventoryBeans(allBeansRes.data);
       setRecipes(recipesRes.data);
+      setRecipesMeta(recipesRes.meta);
       setBackendOffline(false);
     } catch {
       setBackendOffline(true);
     } finally {
       setLoading(false);
     }
-  }, [beanSearch, selectedProcess, selectedRoast, recipeSearch, selectedMethod]);
+  }, [
+    beanSearch,
+    selectedProcess,
+    selectedRoast,
+    beansPage,
+    recipeSearch,
+    recipeCategory,
+    selectedMethod,
+    favoritesOnly,
+    mineOnly,
+    recipesPage,
+  ]);
 
   const calculateLiveRatio = useCallback(async () => {
     try {
@@ -264,12 +302,12 @@ export default function Home() {
 
   // Auto-cycle hero spotlight lot every 6 seconds
   useEffect(() => {
-    if (beans.length <= 1) return;
+    if (inventoryBeans.length <= 1) return;
     const interval = setInterval(() => {
       setSpotlightIdx((prev) => prev + 1);
     }, 6000);
     return () => clearInterval(interval);
-  }, [beans.length]);
+  }, [inventoryBeans.length]);
 
   // Load beans & recipes whenever filters or search change
   useEffect(() => {
@@ -334,10 +372,94 @@ export default function Home() {
     }
   };
 
-  const handleLogout = () => {
-    api.logout();
+  const handleLogout = async () => {
+    await api.logout();
     setCurrentUser(null);
+    setFavoritesOnly(false);
+    setMineOnly(false);
     showNotification('Logged out successfully');
+  };
+
+  const openCreateBeanModal = () => {
+    setEditingBeanId(null);
+    setNewBeanName('');
+    setNewBeanOrigin('');
+    setNewBeanVarietal('');
+    setNewBeanProcess('WASHED');
+    setNewBeanRoast('LIGHT');
+    setNewBeanStock(2500);
+    setNewBeanThreshold(500);
+    setNewBeanPrice(140000);
+    setNewBeanNotes('Floral, Citrus, Peach');
+    setNewBeanDescription('');
+    setUploadedImageUrl('');
+    setShowNewBeanModal(true);
+  };
+
+  const openEditBeanModal = (bean: CoffeeBean) => {
+    setEditingBeanId(bean.id);
+    setNewBeanName(bean.name);
+    setNewBeanOrigin(bean.origin);
+    setNewBeanVarietal(bean.varietal);
+    setNewBeanProcess(bean.process);
+    setNewBeanRoast(bean.roastLevel);
+    setNewBeanStock(bean.stockGrams);
+    setNewBeanThreshold(bean.minStockThreshold);
+    setNewBeanPrice(bean.price);
+    setNewBeanNotes(bean.tastingNotes);
+    setNewBeanDescription(bean.description || '');
+    setUploadedImageUrl(bean.imageUrl || '');
+    setShowNewBeanModal(true);
+  };
+
+  const openCreateRecipeModal = (preset?: { method: BrewMethod; dose: number; ratio: number }) => {
+    setEditingRecipeId(null);
+    setNewRecipeTitle('');
+    setNewRecipeDescription('');
+    setNewRecipeMethod(preset?.method ?? 'V60');
+    setNewRecipeDifficulty('BEGINNER');
+    setNewRecipeIsPublic(true);
+    setNewRecipeGrind('Medium-Fine (18 Clicks)');
+    setNewRecipeDose(preset?.dose ?? 15);
+    setNewRecipeRatio(preset?.ratio ?? 15);
+    setNewRecipeTemp(92);
+    setNewRecipeTime(180);
+    setNewRecipeSteps([
+      { startTimeSeconds: 0, waterAmountMl: 45, instruction: 'Bloom 45g and gentle slurry swirl' },
+      { startTimeSeconds: 45, waterAmountMl: 90, instruction: 'Second pour in steady concentric circles' },
+      { startTimeSeconds: 90, waterAmountMl: 90, instruction: 'Final pour up to target weight, let draw down' },
+    ]);
+    setShowNewRecipeModal(true);
+  };
+
+  const openEditRecipeModal = async (recipe: BrewRecipe) => {
+    try {
+      const fullRecipe = recipe.pourSteps?.length ? recipe : await api.getRecipeById(recipe.id);
+      setEditingRecipeId(fullRecipe.id);
+      setNewRecipeTitle(fullRecipe.title);
+      setNewRecipeDescription(fullRecipe.description || '');
+      setNewRecipeMethod(fullRecipe.method);
+      setNewRecipeDifficulty(fullRecipe.difficulty);
+      setNewRecipeIsPublic(fullRecipe.isPublic ?? true);
+      setNewRecipeGrind(fullRecipe.grindSize);
+      setNewRecipeDose(fullRecipe.coffeeDoseGrams);
+      setNewRecipeRatio(fullRecipe.targetRatio);
+      setNewRecipeTemp(fullRecipe.waterTempCelsius);
+      setNewRecipeTime(fullRecipe.totalBrewTimeSeconds);
+      setNewRecipeSteps(
+        fullRecipe.pourSteps?.length
+          ? fullRecipe.pourSteps.map((s) => ({
+              startTimeSeconds: s.startTimeSeconds,
+              waterAmountMl: s.waterAmountMl,
+              instruction: s.instruction,
+            }))
+          : [{ startTimeSeconds: 0, waterAmountMl: fullRecipe.totalWaterMl, instruction: 'Brew pour' }],
+      );
+      setSelectedRecipe(null);
+      setShowNewRecipeModal(true);
+    } catch (err: unknown) {
+      showNotification(getErrorMessage(err, 'Failed to load recipe for editing'), 'error');
+    }
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -379,7 +501,7 @@ export default function Home() {
     setIsUploading(true);
     try {
       const res = await api.uploadImage(file);
-      setUploadedImageUrl(`http://localhost:3001${res.url}`);
+      setUploadedImageUrl(res.url);
       showNotification('Image uploaded & saved to local storage!');
     } catch (err: unknown) {
       showNotification(getErrorMessage(err, 'File upload failed'), 'error');
@@ -388,10 +510,10 @@ export default function Home() {
     }
   };
 
-  const handleCreateBean = async (e: React.FormEvent) => {
+  const handleSaveBean = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.createBean({
+      const payload = {
         name: newBeanName,
         origin: newBeanOrigin,
         varietal: newBeanVarietal,
@@ -401,14 +523,24 @@ export default function Home() {
         stockGrams: Number(newBeanStock),
         minStockThreshold: Number(newBeanThreshold),
         price: Number(newBeanPrice),
+        description: newBeanDescription || undefined,
         tastingNotes: newBeanNotes,
         imageUrl: uploadedImageUrl || 'https://images.unsplash.com/photo-1587734195503-904fca47e0e9?w=600',
-      });
-      showNotification('Single-origin bean successfully cataloged!');
+      };
+
+      if (editingBeanId) {
+        await api.updateBean(editingBeanId, payload);
+        showNotification('Coffee bean updated successfully!');
+      } else {
+        await api.createBean(payload);
+        showNotification('Single-origin bean successfully cataloged!');
+      }
+
       setShowNewBeanModal(false);
+      setEditingBeanId(null);
       void loadData();
     } catch (err: unknown) {
-      showNotification(getErrorMessage(err, 'Failed to create bean'), 'error');
+      showNotification(getErrorMessage(err, 'Failed to save bean'), 'error');
     }
   };
 
@@ -423,17 +555,18 @@ export default function Home() {
     }
   };
 
-  const handleCreateRecipe = async (e: React.FormEvent) => {
+  const handleSaveRecipe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) {
-      showNotification('Please login to create a recipe', 'error');
+      showNotification('Please login to save a recipe', 'error');
       return;
     }
 
     try {
       const totalWater = Math.round(newRecipeDose * newRecipeRatio);
-      await api.createRecipe({
+      const payload = {
         title: newRecipeTitle,
+        description: newRecipeDescription || undefined,
         method: newRecipeMethod,
         grindSize: newRecipeGrind,
         coffeeDoseGrams: Number(newRecipeDose),
@@ -441,20 +574,75 @@ export default function Home() {
         totalWaterMl: totalWater,
         waterTempCelsius: Number(newRecipeTemp),
         totalBrewTimeSeconds: Number(newRecipeTime),
-        difficulty: 'BEGINNER',
+        difficulty: newRecipeDifficulty,
+        isPublic: newRecipeIsPublic,
         pourSteps: newRecipeSteps.map((s, idx) => ({
           stepOrder: idx + 1,
           startTimeSeconds: Number(s.startTimeSeconds),
           waterAmountMl: Number(s.waterAmountMl),
           instruction: s.instruction,
         })),
-      });
+      };
 
-      showNotification('Recipe and pour steps published!');
+      if (editingRecipeId) {
+        await api.updateRecipe(editingRecipeId, payload);
+        showNotification('Recipe updated successfully!');
+      } else {
+        await api.createRecipe(payload);
+        showNotification('Recipe and pour steps published!');
+      }
+
       setShowNewRecipeModal(false);
+      setEditingRecipeId(null);
       void loadData();
     } catch (err: unknown) {
-      showNotification(getErrorMessage(err, 'Failed to publish recipe'), 'error');
+      showNotification(getErrorMessage(err, 'Failed to save recipe'), 'error');
+    }
+  };
+
+  const handleDeleteRecipe = async (recipe: BrewRecipe) => {
+    if (!confirm(`Delete "${recipe.title}"?`)) return;
+    try {
+      await api.deleteRecipe(recipe.id);
+      if (selectedRecipe?.id === recipe.id) {
+        setSelectedRecipe(null);
+      }
+      showNotification('Recipe deleted successfully');
+      void loadData();
+    } catch (err: unknown) {
+      showNotification(getErrorMessage(err, 'Failed to delete recipe'), 'error');
+    }
+  };
+
+  const handleToggleFavorite = async (recipeId: string) => {
+    if (!currentUser) {
+      showNotification('Please sign in to bookmark recipes', 'error');
+      setShowAuthModal(true);
+      return;
+    }
+    try {
+      const res = await api.toggleFavorite(recipeId);
+      setRecipes((prev) =>
+        prev.map((r) => (r.id === recipeId ? { ...r, isFavorited: res.favorited } : r)),
+      );
+      if (selectedRecipe?.id === recipeId) {
+        setSelectedRecipe((prev) => (prev ? { ...prev, isFavorited: res.favorited } : prev));
+      }
+      showNotification(res.favorited ? 'Saved to favorites!' : 'Removed from favorites');
+      if (favoritesOnly) {
+        void loadData();
+      }
+    } catch (err: unknown) {
+      showNotification(getErrorMessage(err, 'Failed to update favorite'), 'error');
+    }
+  };
+
+  const handleSendWeeklyDigest = async () => {
+    try {
+      const res = await api.sendWeeklyDigest();
+      showNotification(`Weekly digest dispatched to ${res.recipient} (${res.recipesIncluded} recipes)`);
+    } catch (err: unknown) {
+      showNotification(getErrorMessage(err, 'Failed to send weekly digest'), 'error');
     }
   };
 
@@ -473,6 +661,18 @@ export default function Home() {
       void loadData();
     } catch (err: unknown) {
       showNotification(getErrorMessage(err, 'Failed to submit review'), 'error');
+    }
+  };
+
+  const handleDeleteReview = async (recipeId: string, reviewId: string) => {
+    try {
+      await api.deleteReview(recipeId, reviewId);
+      showNotification('Review deleted');
+      const updated = await api.getRecipeById(recipeId);
+      setSelectedRecipe(updated);
+      void loadData();
+    } catch (err: unknown) {
+      showNotification(getErrorMessage(err, 'Failed to delete review'), 'error');
     }
   };
 
@@ -495,11 +695,11 @@ export default function Home() {
   };
 
   // Inventory stats for roaster
-  const totalStockKg = (beans.reduce((acc, b) => acc + b.stockGrams, 0) / 1000).toFixed(1);
-  const lowStockCount = beans.filter((b) => b.stockGrams <= b.minStockThreshold).length;
-  const inventoryValuation = beans.reduce((acc, b) => acc + (b.stockGrams / (b.bagSizeGrams || 250)) * b.price, 0);
+  const totalStockKg = (inventoryBeans.reduce((acc, b) => acc + b.stockGrams, 0) / 1000).toFixed(1);
+  const lowStockCount = inventoryBeans.filter((b) => b.stockGrams <= b.minStockThreshold).length;
+  const inventoryValuation = inventoryBeans.reduce((acc, b) => acc + (b.stockGrams / (b.bagSizeGrams || 250)) * b.price, 0);
 
-  const spotlightBean = beans.length > 0 ? beans[spotlightIdx % beans.length] : null;
+  const spotlightBean = inventoryBeans.length > 0 ? inventoryBeans[spotlightIdx % inventoryBeans.length] : null;
 
   return (
     <div className="min-h-screen bg-[#090807] text-stone-100 flex flex-col font-sans selection:bg-amber-700/40 selection:text-amber-100">
@@ -531,7 +731,7 @@ export default function Home() {
             </span>
             <span className="hidden md:inline text-stone-700">/</span>
             <span className="hidden md:inline font-mono text-[10px] tracking-wider text-stone-500">
-              LOT RESERVE · {totalStockKg} KG IN VAULT · {beans.length} ORIGINS · {recipes.length} FORMULAS
+              LOT RESERVE · {totalStockKg} KG IN VAULT · {inventoryBeans.length} ORIGINS · {recipesMeta.total} FORMULAS
             </span>
           </div>
 
@@ -609,7 +809,7 @@ export default function Home() {
             >
               <Coffee className="w-3.5 h-3.5" />
               Origins Catalog
-              <span className="font-mono text-[10px] text-stone-400">({beans.length})</span>
+              <span className="font-mono text-[10px] text-stone-400">({beansMeta.total || beans.length})</span>
             </button>
             <button
               onClick={() => setActiveTab('recipes')}
@@ -621,7 +821,7 @@ export default function Home() {
             >
               <BookOpen className="w-3.5 h-3.5" />
               Brew Guides
-              <span className="font-mono text-[10px] text-stone-400">({recipes.length})</span>
+              <span className="font-mono text-[10px] text-stone-400">({recipesMeta.total || recipes.length})</span>
             </button>
             <button
               onClick={() => setActiveTab('calculator')}
@@ -759,13 +959,13 @@ export default function Home() {
             <div className="grid grid-cols-3 gap-3 sm:gap-6 max-w-lg pt-4 border-t border-stone-800/80">
               <div>
                 <div className="font-mono text-lg sm:text-2xl font-bold text-stone-50 flex items-baseline gap-1.5">
-                  {beans.length}
+                  {inventoryBeans.length}
                   {loading && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>}
                 </div>
                 <div className="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-stone-500 mt-0.5">Origins Cataloged</div>
               </div>
               <div className="border-l border-stone-800/80 pl-3 sm:pl-5">
-                <div className="font-mono text-lg sm:text-2xl font-bold text-amber-400">{recipes.length}</div>
+                <div className="font-mono text-lg sm:text-2xl font-bold text-amber-400">{recipesMeta.total || recipes.length}</div>
                 <div className="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-stone-500 mt-0.5">Brew Formulas</div>
               </div>
               <div className="border-l border-stone-800/80 pl-3 sm:pl-5">
@@ -785,7 +985,7 @@ export default function Home() {
                 <div className="grid grid-cols-1 sm:grid-cols-12">
                   <div className="sm:col-span-5 relative h-52 sm:h-auto min-h-[220px] bg-stone-950 overflow-hidden">
                     <Image
-                      src={spotlightBean.imageUrl || 'https://images.unsplash.com/photo-1587734195503-904fca47e0e9?w=600'}
+                      src={resolveMediaUrl(spotlightBean.imageUrl)}
                       alt={spotlightBean.name}
                       fill
                       unoptimized
@@ -844,7 +1044,7 @@ export default function Home() {
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => setSpotlightIdx((prev) => (prev - 1 + beans.length) % beans.length)}
+                          onClick={() => setSpotlightIdx((prev) => (prev - 1 + inventoryBeans.length) % inventoryBeans.length)}
                           aria-label="Previous featured lot"
                           className="p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-400 hover:text-white transition-colors"
                         >
@@ -852,7 +1052,7 @@ export default function Home() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setSpotlightIdx((prev) => (prev + 1) % beans.length)}
+                          onClick={() => setSpotlightIdx((prev) => (prev + 1) % inventoryBeans.length)}
                           aria-label="Next featured lot"
                           className="p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-400 hover:text-white transition-colors"
                         >
@@ -960,7 +1160,10 @@ export default function Home() {
                   type="text"
                   placeholder="Search origin, varietal (Gesha, Eugenioides), or sensory notes..."
                   value={beanSearch}
-                  onChange={(e) => setBeanSearch(e.target.value)}
+                  onChange={(e) => {
+                    setBeanSearch(e.target.value);
+                    setBeansPage(1);
+                  }}
                   onKeyDown={(e) => e.key === 'Enter' && loadData()}
                   className="w-full bg-stone-950/90 border border-stone-800/90 pl-10 pr-4 py-2.5 rounded-xl text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-amber-500/70 transition-colors"
                 />
@@ -974,7 +1177,10 @@ export default function Home() {
                 {['', 'WASHED', 'NATURAL', 'HONEY', 'ANAEROBIC', 'EXPERIMENTAL'].map((proc) => (
                   <button
                     key={proc}
-                    onClick={() => setSelectedProcess(proc)}
+                    onClick={() => {
+                      setSelectedProcess(proc);
+                      setBeansPage(1);
+                    }}
                     className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold tracking-wide border transition-all duration-200 ${
                       selectedProcess === proc
                         ? 'bg-[#d89946] text-stone-950 border-amber-400/80 font-bold shadow-sm'
@@ -994,7 +1200,10 @@ export default function Home() {
                 {['', 'LIGHT', 'LIGHT_MEDIUM', 'MEDIUM', 'DARK'].map((roast) => (
                   <button
                     key={roast}
-                    onClick={() => setSelectedRoast(roast)}
+                    onClick={() => {
+                      setSelectedRoast(roast);
+                      setBeansPage(1);
+                    }}
                     className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold tracking-wide border transition-all duration-200 ${
                       selectedRoast === roast
                         ? 'bg-[#d89946] text-stone-950 border-amber-400/80 font-bold shadow-sm'
@@ -1017,6 +1226,7 @@ export default function Home() {
                     setBeanSearch('');
                     setSelectedProcess('');
                     setSelectedRoast('');
+                    setBeansPage(1);
                   }}
                   className="px-4 py-2 rounded-xl bg-[#d89946] hover:bg-[#e5aa59] text-stone-950 text-xs font-extrabold transition-all"
                 >
@@ -1036,7 +1246,7 @@ export default function Home() {
                 >
                   <div className="relative h-52 w-full overflow-hidden bg-stone-950">
                     <Image
-                      src={bean.imageUrl || 'https://images.unsplash.com/photo-1587734195503-904fca47e0e9?w=600'}
+                      src={resolveMediaUrl(bean.imageUrl)}
                       alt={bean.name}
                       fill
                       unoptimized
@@ -1141,6 +1351,48 @@ export default function Home() {
                 );
               })}
             </div>
+
+            {/* Beans Pagination */}
+            {beansMeta.totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-[#12100e]/95 border border-stone-800/80 px-4 py-3 rounded-2xl">
+                <div className="text-xs font-mono text-stone-400">
+                  Page <span className="text-amber-400 font-bold">{beansMeta.page}</span> of{' '}
+                  <span className="text-stone-200 font-bold">{beansMeta.totalPages}</span> · {beansMeta.total} origins
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={beansPage <= 1}
+                    onClick={() => setBeansPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg bg-stone-900 border border-stone-800 text-xs font-semibold text-stone-300 hover:border-amber-500/50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    Prev
+                  </button>
+                  {Array.from({ length: beansMeta.totalPages }, (_, i) => i + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setBeansPage(pageNum)}
+                      className={`w-8 h-8 rounded-lg text-xs font-mono font-bold transition-colors ${
+                        beansMeta.page === pageNum
+                          ? 'bg-[#d89946] text-stone-950'
+                          : 'bg-stone-900 border border-stone-800 text-stone-400 hover:text-stone-100'
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={beansPage >= beansMeta.totalPages}
+                    onClick={() => setBeansPage((p) => Math.min(beansMeta.totalPages, p + 1))}
+                    className="px-3 py-1.5 rounded-lg bg-stone-900 border border-stone-800 text-xs font-semibold text-stone-300 hover:border-amber-500/50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1166,7 +1418,10 @@ export default function Home() {
                     type="text"
                     placeholder="Search brew guides (Gula Aren, Mont Blanc, Eugenioides, V60...)"
                     value={recipeSearch}
-                    onChange={(e) => setRecipeSearch(e.target.value)}
+                    onChange={(e) => {
+                      setRecipeSearch(e.target.value);
+                      setRecipesPage(1);
+                    }}
                     onKeyDown={(e) => e.key === 'Enter' && loadData()}
                     className="w-full bg-stone-950/90 border border-stone-800/90 pl-10 pr-4 py-2.5 rounded-xl text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-amber-500/70 transition-colors"
                   />
@@ -1185,6 +1440,7 @@ export default function Home() {
                       onClick={() => {
                         setRecipeCategory(cat.id as 'all' | 'manual' | 'classic' | 'trending');
                         setSelectedMethod('');
+                        setRecipesPage(1);
                       }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 whitespace-nowrap ${
                         recipeCategory === cat.id
@@ -1197,13 +1453,47 @@ export default function Home() {
                   ))}
                 </div>
 
+                {currentUser && (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFavoritesOnly((prev) => !prev);
+                        setRecipesPage(1);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                        favoritesOnly
+                          ? 'bg-rose-950/70 border-rose-600/70 text-rose-300'
+                          : 'bg-stone-950 border-stone-800 text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      <Heart className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-rose-400 text-rose-400' : ''}`} />
+                      Favorites
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMineOnly((prev) => !prev);
+                        setRecipesPage(1);
+                      }}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                        mineOnly
+                          ? 'bg-amber-950/70 border-amber-500/70 text-amber-300'
+                          : 'bg-stone-950 border-stone-800 text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      My Guides
+                    </button>
+                  </div>
+                )}
+
                 <button
                   onClick={() => {
                     if (!currentUser) {
                       showNotification('Please sign in to share a recipe', 'error');
                       setShowAuthModal(true);
                     } else {
-                      setShowNewRecipeModal(true);
+                      openCreateRecipeModal();
                     }
                   }}
                   className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[#d89946] hover:bg-[#e5aa59] text-stone-950 font-bold text-xs rounded-xl shadow-md transition-all shrink-0 w-full sm:w-auto"
@@ -1218,19 +1508,25 @@ export default function Home() {
                   Device
                 </span>
                 <button
-                  onClick={() => setSelectedMethod('')}
+                  onClick={() => {
+                    setSelectedMethod('');
+                    setRecipesPage(1);
+                  }}
                   className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-all duration-200 ${
                     selectedMethod === ''
                       ? 'bg-[#d89946] text-stone-950 border-amber-400/80 font-bold shadow-sm'
                       : 'bg-stone-950/80 border-stone-800 text-stone-400 hover:border-stone-700 hover:text-stone-100'
                   }`}
                 >
-                  All ({visibleRecipes.length})
+                  All ({recipeCategory === 'all' && !selectedMethod ? recipesMeta.total : visibleRecipes.length})
                 </button>
                 {categoryMethods.map((m) => (
                   <button
                     key={m.id}
-                    onClick={() => setSelectedMethod(m.id)}
+                    onClick={() => {
+                      setSelectedMethod(m.id);
+                      setRecipesPage(1);
+                    }}
                     className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-all duration-200 ${
                       selectedMethod === m.id
                         ? 'bg-[#d89946] text-stone-950 border-amber-400/80 font-bold shadow-sm'
@@ -1252,6 +1548,9 @@ export default function Home() {
                     setRecipeSearch('');
                     setRecipeCategory('all');
                     setSelectedMethod('');
+                    setFavoritesOnly(false);
+                    setMineOnly(false);
+                    setRecipesPage(1);
                   }}
                   className="px-4 py-2 rounded-xl bg-[#d89946] hover:bg-[#e5aa59] text-stone-950 text-xs font-extrabold transition-all"
                 >
@@ -1262,7 +1561,9 @@ export default function Home() {
 
             {/* Recipes Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6">
-              {visibleRecipes.map((recipe, index) => (
+              {visibleRecipes.map((recipe, index) => {
+                const canModify = currentUser && (currentUser.id === recipe.userId || currentUser.role === 'ADMIN');
+                return (
                 <div
                   key={recipe.id}
                   style={{ animationDelay: `${Math.min(index, 11) * 45}ms` }}
@@ -1273,18 +1574,37 @@ export default function Home() {
                       <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold tracking-wider bg-amber-500/10 text-amber-300 border border-amber-500/25">
                         {formatBrewMethodLabel(recipe.method)}
                       </span>
-                      <div className="flex items-center gap-1 font-mono text-amber-400 text-xs font-bold">
-                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                        <span>{recipe.averageRating ?? '5.0'}</span>
-                        <span className="text-stone-500 font-normal text-[10px]">
-                          ({recipe._count?.reviews ?? 0})
-                        </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFavorite(recipe.id)}
+                          aria-label={recipe.isFavorited ? 'Remove from favorites' : 'Save to favorites'}
+                          className={`p-1 rounded-lg transition-colors ${
+                            recipe.isFavorited ? 'text-rose-400' : 'text-stone-500 hover:text-rose-400'
+                          }`}
+                        >
+                          <Heart className={`w-3.5 h-3.5 ${recipe.isFavorited ? 'fill-rose-400' : ''}`} />
+                        </button>
+                        <div className="flex items-center gap-1 font-mono text-amber-400 text-xs font-bold">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                          <span>{recipe.averageRating ?? '5.0'}</span>
+                          <span className="text-stone-500 font-normal text-[10px]">
+                            ({recipe._count?.reviews ?? 0})
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    <h3 className="font-serif text-xl font-semibold text-stone-50 mb-2 group-hover:text-amber-300 transition-colors leading-snug">
-                      {recipe.title}
-                    </h3>
+                    <div className="flex items-center gap-2 mb-1">
+                      <h3 className="font-serif text-xl font-semibold text-stone-50 group-hover:text-amber-300 transition-colors leading-snug">
+                        {recipe.title}
+                      </h3>
+                      {!recipe.isPublic && (
+                        <span className="px-2 py-0.5 rounded bg-stone-800 text-[9px] font-mono uppercase text-stone-300 shrink-0">
+                          Private
+                        </span>
+                      )}
+                    </div>
                     <p className="text-stone-400 text-xs line-clamp-2 mb-4 leading-relaxed">
                       {recipe.description || 'Dialed in specialty extraction profile.'}
                     </p>
@@ -1312,36 +1632,101 @@ export default function Home() {
                     </div>
                   </div>
 
-                  <div className="border-t border-stone-800/80 pt-4 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                  <div className="border-t border-stone-800/80 pt-4 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <Image
                         src={recipe.user?.avatarUrl || 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100'}
                         alt="author"
                         width={26}
                         height={26}
                         unoptimized
-                        className="w-6 h-6 rounded-full object-cover border border-stone-700"
+                        className="w-6 h-6 rounded-full object-cover border border-stone-700 shrink-0"
                       />
-                      <span className="text-xs text-stone-400 font-medium">{recipe.user?.name || 'Barista'}</span>
+                      <span className="text-xs text-stone-400 font-medium truncate">{recipe.user?.name || 'Barista'}</span>
                     </div>
 
-                    <button
-                      onClick={async () => {
-                        try {
-                          const fullRecipe = await api.getRecipeById(recipe.id);
-                          setSelectedRecipe(fullRecipe);
-                        } catch (err: unknown) {
-                          showNotification(getErrorMessage(err, 'Failed to load recipe details'), 'error');
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-amber-400 hover:text-amber-300 transition-colors group/btn"
-                    >
-                      Timeline <ChevronRight className="w-4 h-4 group-hover/btn:translate-x-0.5 transition-transform" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {canModify && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditRecipeModal(recipe)}
+                            aria-label={`Edit ${recipe.title}`}
+                            className="p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-amber-300 transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRecipe(recipe)}
+                            aria-label={`Delete ${recipe.title}`}
+                            className="p-1.5 rounded-lg bg-stone-900 hover:bg-rose-950/60 text-stone-400 hover:text-rose-400 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={async () => {
+                          try {
+                            const fullRecipe = await api.getRecipeById(recipe.id);
+                            setSelectedRecipe(fullRecipe);
+                          } catch (err: unknown) {
+                            showNotification(getErrorMessage(err, 'Failed to load recipe details'), 'error');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-amber-400 hover:text-amber-300 transition-colors group/btn"
+                      >
+                        Timeline <ChevronRight className="w-4 h-4 group-hover/btn:translate-x-0.5 transition-transform" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
+
+            {/* Recipes Pagination */}
+            {(recipeCategory === 'all' || selectedMethod) && recipesMeta.totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-[#12100e]/95 border border-stone-800/80 px-4 py-3 rounded-2xl">
+                <div className="text-xs font-mono text-stone-400">
+                  Page <span className="text-amber-400 font-bold">{recipesMeta.page}</span> of{' '}
+                  <span className="text-stone-200 font-bold">{recipesMeta.totalPages}</span> · {recipesMeta.total} guides
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={recipesPage <= 1}
+                    onClick={() => setRecipesPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg bg-stone-900 border border-stone-800 text-xs font-semibold text-stone-300 hover:border-amber-500/50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    Prev
+                  </button>
+                  {Array.from({ length: recipesMeta.totalPages }, (_, i) => i + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setRecipesPage(pageNum)}
+                      className={`w-8 h-8 rounded-lg text-xs font-mono font-bold transition-colors ${
+                        recipesMeta.page === pageNum
+                          ? 'bg-[#d89946] text-stone-950'
+                          : 'bg-stone-900 border border-stone-800 text-stone-400 hover:text-stone-100'
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={recipesPage >= recipesMeta.totalPages}
+                    onClick={() => setRecipesPage((p) => Math.min(recipesMeta.totalPages, p + 1))}
+                    className="px-3 py-1.5 rounded-lg bg-stone-900 border border-stone-800 text-xs font-semibold text-stone-300 hover:border-amber-500/50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
           );
         })()}
@@ -1594,10 +1979,18 @@ export default function Home() {
                       setShowAuthModal(true);
                       return;
                     }
-                    setNewRecipeDose(calcDose);
-                    setNewRecipeRatio(calcRatio);
-                    setNewRecipeMethod(calcMethod);
-                    setShowNewRecipeModal(true);
+                    openCreateRecipeModal({ method: calcMethod, dose: calcDose, ratio: calcRatio });
+                    if (calcResult) {
+                      setNewRecipeTemp(calcResult.recommendedWaterTemp);
+                      setNewRecipeTime(calcResult.estimatedBrewTimeSeconds);
+                      setNewRecipeSteps(
+                        calcResult.generatedPourSteps.map((s) => ({
+                          startTimeSeconds: s.startTimeSeconds,
+                          waterAmountMl: s.waterAmountMl,
+                          instruction: s.instruction,
+                        })),
+                      );
+                    }
                   }}
                   className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-stone-950 font-extrabold text-xs rounded-xl shadow-md transition-all w-full sm:w-auto text-center"
                 >
@@ -1635,7 +2028,7 @@ export default function Home() {
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div className="bg-stone-900 border border-stone-800 p-5 rounded-2xl shadow-md">
                     <div className="text-xs text-stone-400 font-semibold mb-1">Total Catalog Varieties</div>
-                    <div className="text-2xl font-black text-white">{beans.length} Single Origins</div>
+                    <div className="text-2xl font-black text-white">{inventoryBeans.length} Single Origins</div>
                   </div>
                   <div className="bg-stone-900 border border-stone-800 p-5 rounded-2xl shadow-md">
                     <div className="text-xs text-stone-400 font-semibold mb-1">Total Stock on Hand</div>
@@ -1666,20 +2059,30 @@ export default function Home() {
                     </p>
                   </div>
 
-                  <button
-                    onClick={() => setShowNewBeanModal(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-stone-950 font-black text-xs rounded-xl shadow-md transition-all"
-                  >
-                    <Plus className="w-4 h-4" /> Add Single-Origin Bean
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSendWeeklyDigest}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-amber-300 border border-stone-700 font-bold text-xs rounded-xl transition-all"
+                    >
+                      <Mail className="w-4 h-4" /> Send Weekly Digest
+                    </button>
+                    <button
+                      onClick={openCreateBeanModal}
+                      className="flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-stone-950 font-black text-xs rounded-xl shadow-md transition-all"
+                    >
+                      <Plus className="w-4 h-4" /> Add Single-Origin Bean
+                    </button>
+                  </div>
                 </div>
 
                 {/* Mobile Inventory Cards (< lg) */}
                 <div className="lg:hidden space-y-3">
-                  {beans.map((bean, index) => {
+                  {inventoryBeans.map((bean, index) => {
                     const isLow = bean.stockGrams <= bean.minStockThreshold;
                     const bagSize = bean.bagSizeGrams || 250;
                     const totalBags = Math.floor(bean.stockGrams / bagSize);
+                    const canEditBean = currentUser?.role === 'ADMIN' || currentUser?.id === bean.roasterId;
                     return (
                       <div key={bean.id} className="bg-stone-900 border border-stone-800 rounded-2xl p-4 space-y-3 shadow-lg">
                         <div className="flex items-start justify-between gap-3">
@@ -1688,7 +2091,7 @@ export default function Home() {
                               #{index + 1}
                             </span>
                             <Image
-                              src={bean.imageUrl || 'https://images.unsplash.com/photo-1587734195503-904fca47e0e9?w=100'}
+                              src={resolveMediaUrl(bean.imageUrl)}
                               alt={bean.name}
                               width={44}
                               height={44}
@@ -1703,19 +2106,35 @@ export default function Home() {
                             </div>
                           </div>
 
-                          <button
-                            onClick={async () => {
-                              if (confirm(`Delete ${bean.name}?`)) {
-                                await api.deleteBean(bean.id);
-                                showNotification('Bean removed');
-                                loadData();
-                              }
-                            }}
-                            aria-label={`Delete ${bean.name}`}
-                            className="text-stone-500 hover:text-rose-400 p-1.5 rounded-lg transition-colors shrink-0"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {canEditBean && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditBeanModal(bean)}
+                                aria-label={`Edit ${bean.name}`}
+                                className="text-stone-500 hover:text-amber-300 p-1.5 rounded-lg transition-colors"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  if (confirm(`Delete ${bean.name}?`)) {
+                                    try {
+                                      await api.deleteBean(bean.id);
+                                      showNotification('Bean removed');
+                                      void loadData();
+                                    } catch (err: unknown) {
+                                      showNotification(getErrorMessage(err, 'Failed to delete bean'), 'error');
+                                    }
+                                  }
+                                }}
+                                aria-label={`Delete ${bean.name}`}
+                                className="text-stone-500 hover:text-rose-400 p-1.5 rounded-lg transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         <div className="grid grid-cols-3 gap-2 bg-stone-950/90 p-2.5 rounded-xl border border-stone-800/80 text-xs">
@@ -1792,10 +2211,11 @@ export default function Home() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-800">
-                        {beans.map((bean, index) => {
+                        {inventoryBeans.map((bean, index) => {
                           const isLow = bean.stockGrams <= bean.minStockThreshold;
                           const bagSize = bean.bagSizeGrams || 250;
                           const totalBags = Math.floor(bean.stockGrams / bagSize);
+                          const canEditBean = currentUser?.role === 'ADMIN' || currentUser?.id === bean.roasterId;
                           return (
                             <tr key={bean.id} className="hover:bg-stone-800/50 transition-colors">
                               <td className="py-4 px-4 text-center">
@@ -1805,7 +2225,7 @@ export default function Home() {
                               </td>
                               <td className="py-4 px-5 flex items-center gap-3">
                                 <Image
-                                  src={bean.imageUrl || 'https://images.unsplash.com/photo-1587734195503-904fca47e0e9?w=100'}
+                                  src={resolveMediaUrl(bean.imageUrl)}
                                   alt={bean.name}
                                   width={44}
                                   height={44}
@@ -1894,18 +2314,37 @@ export default function Home() {
                                 </div>
                               </td>
                               <td className="py-4 px-5 text-right">
-                                <button
-                                  onClick={async () => {
-                                    if (confirm(`Delete ${bean.name}?`)) {
-                                      await api.deleteBean(bean.id);
-                                      showNotification('Bean removed');
-                                      loadData();
-                                    }
-                                  }}
-                                  className="text-stone-500 hover:text-rose-400 p-2 rounded-lg transition-colors"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                                {canEditBean ? (
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditBeanModal(bean)}
+                                      aria-label={`Edit ${bean.name}`}
+                                      className="text-stone-500 hover:text-amber-300 p-2 rounded-lg transition-colors"
+                                    >
+                                      <Pencil className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={async () => {
+                                        if (confirm(`Delete ${bean.name}?`)) {
+                                          try {
+                                            await api.deleteBean(bean.id);
+                                            showNotification('Bean removed');
+                                            void loadData();
+                                          } catch (err: unknown) {
+                                            showNotification(getErrorMessage(err, 'Failed to delete bean'), 'error');
+                                          }
+                                        }
+                                      }}
+                                      aria-label={`Delete ${bean.name}`}
+                                      className="text-stone-500 hover:text-rose-400 p-2 rounded-lg transition-colors"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="text-[10px] font-mono text-stone-600">Owner Only</span>
+                                )}
                               </td>
                             </tr>
                           );
@@ -2084,38 +2523,85 @@ export default function Home() {
 
                 {/* Review list */}
                 <div className="space-y-2.5">
-                  {selectedRecipe.reviews?.map((rev) => (
+                  {selectedRecipe.reviews?.map((rev) => {
+                    const canDeleteRev = currentUser && (currentUser.id === rev.userId || currentUser.role === 'ADMIN');
+                    return (
                     <div key={rev.id} className="bg-stone-950/80 p-3.5 rounded-2xl border border-stone-800 text-xs">
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-extrabold text-stone-200">{rev.user?.name || 'Brewer'}</span>
-                        <span className="text-amber-400 font-black">★ {rev.rating}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-amber-400 font-black">★ {rev.rating}</span>
+                          {canDeleteRev && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReview(selectedRecipe.id, rev.id)}
+                              aria-label="Delete review"
+                              className="text-stone-500 hover:text-rose-400 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <p className="text-stone-400 font-medium leading-relaxed">{rev.comment}</p>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
 
             {/* Pinned Modal Footer */}
-            <div className="shrink-0 px-5 py-3.5 sm:px-7 border-t border-stone-800 bg-stone-950/90 flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  const matched = BREW_METHOD_OPTIONS.find((m) => m.id === selectedRecipe.method);
-                  if (matched) setCalcCategory(matched.group);
-                  setCalcMethod(selectedRecipe.method);
-                  setCalcDose(selectedRecipe.coffeeDoseGrams);
-                  setCalcRatio(selectedRecipe.targetRatio);
-                  setActiveTab('calculator');
-                  setSelectedRecipe(null);
-                  showNotification(`Loaded "${selectedRecipe.title}" into Ratio Calculator!`);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-extrabold transition-colors"
-              >
-                <Scale className="w-3.5 h-3.5" />
-                Dial In Calculator
-              </button>
+            <div className="shrink-0 px-5 py-3.5 sm:px-7 border-t border-stone-800 bg-stone-950/90 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const matched = BREW_METHOD_OPTIONS.find((m) => m.id === selectedRecipe.method);
+                    if (matched) setCalcCategory(matched.group);
+                    setCalcMethod(selectedRecipe.method);
+                    setCalcDose(selectedRecipe.coffeeDoseGrams);
+                    setCalcRatio(selectedRecipe.targetRatio);
+                    setActiveTab('calculator');
+                    setSelectedRecipe(null);
+                    showNotification(`Loaded "${selectedRecipe.title}" into Ratio Calculator!`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-extrabold transition-colors"
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                  Dial In Calculator
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleFavorite(selectedRecipe.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                    selectedRecipe.isFavorited
+                      ? 'bg-rose-950/70 border-rose-600/70 text-rose-300'
+                      : 'bg-stone-900 border-stone-700 text-stone-300 hover:text-rose-300'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${selectedRecipe.isFavorited ? 'fill-rose-400' : ''}`} />
+                  {selectedRecipe.isFavorited ? 'Favorited' : 'Favorite'}
+                </button>
+                {currentUser && (currentUser.id === selectedRecipe.userId || currentUser.role === 'ADMIN') && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openEditRecipeModal(selectedRecipe)}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-amber-300 text-xs font-bold border border-stone-700 transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRecipe(selectedRecipe)}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 text-rose-300 text-xs font-bold border border-rose-800/70 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
+                  </>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setSelectedRecipe(null)}
@@ -2128,27 +2614,35 @@ export default function Home() {
         </div>
       )}
 
-      {/* MODAL 2: CREATE RECIPE WITH NESTED POUR STEPS */}
+      {/* MODAL 2: CREATE / EDIT RECIPE WITH NESTED POUR STEPS */}
       {showNewRecipeModal && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setShowNewRecipeModal(false);
+            if (e.target === e.currentTarget) {
+              setShowNewRecipeModal(false);
+              setEditingRecipeId(null);
+            }
           }}
           className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <form
-            onSubmit={handleCreateRecipe}
+            onSubmit={handleSaveRecipe}
             className="bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl max-w-xl w-full max-h-[92dvh] sm:max-h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-tab-enter"
           >
             <div className="shrink-0 px-5 pt-3 pb-3.5 sm:px-6 sm:py-4 border-b border-stone-800 bg-stone-900/95">
               <div className="w-10 h-1 rounded-full bg-stone-700 mx-auto mb-3 sm:hidden" />
               <div className="flex items-center justify-between gap-3">
-                <h3 className="font-black text-base sm:text-lg text-white">Share New Brew Guide</h3>
+                <h3 className="font-black text-base sm:text-lg text-white">
+                  {editingRecipeId ? 'Edit Brew Guide' : 'Share New Brew Guide'}
+                </h3>
                 <button
                   type="button"
-                  onClick={() => setShowNewRecipeModal(false)}
+                  onClick={() => {
+                    setShowNewRecipeModal(false);
+                    setEditingRecipeId(null);
+                  }}
                   aria-label="Close share recipe modal"
                   className="w-9 h-9 rounded-xl bg-stone-800/90 hover:bg-stone-700 text-stone-300 hover:text-white flex items-center justify-center shrink-0 transition-colors border border-stone-700/70"
                 >
@@ -2166,6 +2660,17 @@ export default function Home() {
                   placeholder="e.g. 4:6 Method Light Roast Masterclass"
                   value={newRecipeTitle}
                   onChange={(e) => setNewRecipeTitle(e.target.value)}
+                  className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-stone-400 block mb-1">Description / Tasting Goal</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Balanced floral sweetness with silky body"
+                  value={newRecipeDescription}
+                  onChange={(e) => setNewRecipeDescription(e.target.value)}
                   className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
                 />
               </div>
@@ -2211,6 +2716,32 @@ export default function Home() {
                     onChange={(e) => setNewRecipeGrind(e.target.value)}
                     className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-stone-400 block mb-1">Difficulty</label>
+                  <select
+                    value={newRecipeDifficulty}
+                    onChange={(e) => setNewRecipeDifficulty(e.target.value as Difficulty)}
+                    className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
+                  >
+                    <option value="BEGINNER">Beginner</option>
+                    <option value="INTERMEDIATE">Intermediate</option>
+                    <option value="ADVANCED">Advanced</option>
+                  </select>
+                </div>
+                <div className="flex items-end pb-1">
+                  <label className="inline-flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={newRecipeIsPublic}
+                      onChange={(e) => setNewRecipeIsPublic(e.target.checked)}
+                      className="rounded border-stone-700 accent-amber-500"
+                    />
+                    Public community guide
+                  </label>
                 </div>
               </div>
 
@@ -2336,34 +2867,42 @@ export default function Home() {
                 type="submit"
                 className="w-full py-3 bg-amber-600 hover:bg-amber-500 text-stone-950 font-black text-xs rounded-xl shadow-md transition-all"
               >
-                Publish Recipe with Cascade Pour Steps
+                {editingRecipeId ? 'Update Brew Guide & Pour Steps' : 'Publish Recipe with Cascade Pour Steps'}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* MODAL 3: ADD SINGLE-ORIGIN BEAN WITH FILE UPLOAD */}
+      {/* MODAL 3: ADD / EDIT SINGLE-ORIGIN BEAN WITH FILE UPLOAD */}
       {showNewBeanModal && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setShowNewBeanModal(false);
+            if (e.target === e.currentTarget) {
+              setShowNewBeanModal(false);
+              setEditingBeanId(null);
+            }
           }}
           className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <form
-            onSubmit={handleCreateBean}
+            onSubmit={handleSaveBean}
             className="bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl max-w-xl w-full max-h-[92dvh] sm:max-h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-tab-enter"
           >
             <div className="shrink-0 px-5 pt-3 pb-3.5 sm:px-6 sm:py-4 border-b border-stone-800 bg-stone-900/95">
               <div className="w-10 h-1 rounded-full bg-stone-700 mx-auto mb-3 sm:hidden" />
               <div className="flex items-center justify-between gap-3">
-                <h3 className="font-black text-base sm:text-lg text-white">Catalog Single-Origin Bean</h3>
+                <h3 className="font-black text-base sm:text-lg text-white">
+                  {editingBeanId ? 'Edit Single-Origin Bean' : 'Catalog Single-Origin Bean'}
+                </h3>
                 <button
                   type="button"
-                  onClick={() => setShowNewBeanModal(false)}
+                  onClick={() => {
+                    setShowNewBeanModal(false);
+                    setEditingBeanId(null);
+                  }}
                   aria-label="Close add bean modal"
                   className="w-9 h-9 rounded-xl bg-stone-800/90 hover:bg-stone-700 text-stone-300 hover:text-white flex items-center justify-center shrink-0 transition-colors border border-stone-700/70"
                 >
@@ -2497,9 +3036,21 @@ export default function Home() {
                 <label className="text-xs text-stone-400 block mb-1">Tasting Notes (comma-separated)</label>
                 <input
                   type="text"
+                  required
                   placeholder="e.g. White Jasmine, Bergamot, White Peach"
                   value={newBeanNotes}
                   onChange={(e) => setNewBeanNotes(e.target.value)}
+                  className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-stone-400 block mb-1">Lot Story / Description</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Nitrogen macerated carbonic fermentation micro-lot"
+                  value={newBeanDescription}
+                  onChange={(e) => setNewBeanDescription(e.target.value)}
                   className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
                 />
               </div>
@@ -2510,7 +3061,7 @@ export default function Home() {
                 type="submit"
                 className="w-full py-3 bg-amber-600 hover:bg-amber-500 text-stone-950 font-black text-xs rounded-xl shadow-md transition-all"
               >
-                Save Bean to Roastery Inventory
+                {editingBeanId ? 'Save Bean Changes' : 'Save Bean to Roastery Inventory'}
               </button>
             </div>
           </form>
@@ -2605,10 +3156,17 @@ export default function Home() {
                   type="password"
                   required
                   minLength={6}
+                  pattern={authMode === 'register' ? '(?=.*[A-Za-z])(?=.*\\d).+' : undefined}
+                  title={authMode === 'register' ? 'Minimum 6 characters including at least one letter and one number' : undefined}
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
                   className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
                 />
+                {authMode === 'register' && (
+                  <p className="text-[10px] text-stone-500 mt-1">
+                    Min. 6 characters, must include letters &amp; numbers.
+                  </p>
+                )}
               </div>
 
               <button

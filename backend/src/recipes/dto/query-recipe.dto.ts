@@ -1,5 +1,5 @@
-import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 import { BrewMethod, Difficulty } from '../../common/enums/coffee.enum.js';
 
 export class QueryRecipeDto {
@@ -18,6 +18,16 @@ export class QueryRecipeDto {
   @IsString()
   @IsOptional()
   coffeeBeanId?: string;
+
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  @IsOptional()
+  favoritesOnly?: boolean;
+
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  @IsOptional()
+  mineOnly?: boolean;
 
   @Type(() => Number)
   @IsInt()

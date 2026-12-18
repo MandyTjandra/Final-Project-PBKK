@@ -3,5 +3,8 @@ node_modules
 dist
 coverage
 .env
+.env.test
+prisma/test.db*
+uploads-test
 *.log
 .DS_Store

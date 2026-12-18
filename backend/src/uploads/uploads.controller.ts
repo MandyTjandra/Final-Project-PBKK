@@ -14,9 +14,12 @@ import { extname } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 
-const uploadDir = './uploads';
-if (!existsSync(uploadDir)) {
-  mkdirSync(uploadDir, { recursive: true });
+function getUploadDir(): string {
+  const dir = process.env.UPLOAD_DIR || './uploads';
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true });
+  }
+  return dir;
 }
 
 @Controller('uploads')
@@ -27,7 +30,9 @@ export class UploadsController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: diskStorage({
-        destination: uploadDir,
+        destination: (_req, _file, cb) => {
+          cb(null, getUploadDir());
+        },
         filename: (_req, file, cb) => {
           const randomName = Array(16)
             .fill(null)

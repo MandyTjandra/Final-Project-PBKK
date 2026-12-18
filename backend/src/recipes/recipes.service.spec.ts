@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it } from '@jest/globals';
 import { RecipesService } from './recipes.service.js';
 import { BrewMethod } from '../common/enums/coffee.enum.js';
 import { PrismaService } from '../prisma/prisma.service.js';

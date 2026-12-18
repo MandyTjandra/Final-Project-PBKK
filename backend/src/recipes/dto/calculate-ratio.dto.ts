@@ -10,7 +10,7 @@ export class CalculateRatioDto {
 
   @Type(() => Number)
   @IsNumber()
-  @Min(5, { message: 'Target ratio must be at least 5' })
+  @Min(1, { message: 'Target ratio must be at least 1' })
   @IsOptional()
   targetRatio?: number;
 

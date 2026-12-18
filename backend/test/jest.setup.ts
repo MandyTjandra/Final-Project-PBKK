@@ -1,0 +1,9 @@
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = 'file:./test.db';
+process.env.UPLOAD_DIR = './uploads-test';
+process.env.JWT_ACCESS_SECRET = 'brewlab_test_access_secret_2026';
+process.env.JWT_REFRESH_SECRET = 'brewlab_test_refresh_secret_2026';
+process.env.JWT_ACCESS_EXPIRATION = '15m';
+process.env.JWT_REFRESH_EXPIRATION = '7d';
+process.env.MAIL_USER = '';
+process.env.MAIL_PASS = '';

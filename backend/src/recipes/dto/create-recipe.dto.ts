@@ -47,7 +47,7 @@ export class CreateRecipeDto {
 
   @Type(() => Number)
   @IsInt()
-  @Min(50)
+  @Min(0)
   waterTempCelsius!: number;
 
   @Type(() => Number)

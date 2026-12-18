@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { BeansService } from './beans.service.js';
 import { Role } from '../common/enums/role.enum.js';
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
@@ -11,16 +11,16 @@ describe('BeansService (Unit Tests)', () => {
   beforeEach(() => {
     mockPrisma = {
       coffeeBean: {
-        findMany: vi.fn().mockResolvedValue([]),
-        count: vi.fn().mockResolvedValue(0),
-        findUnique: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
-        delete: vi.fn(),
+        findMany: jest.fn<any>().mockResolvedValue([]),
+        count: jest.fn<any>().mockResolvedValue(0),
+        findUnique: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
       },
     };
     mockMail = {
-      sendLowStockAlert: vi.fn().mockResolvedValue(true),
+      sendLowStockAlert: jest.fn<any>().mockResolvedValue(true),
     };
     service = new BeansService(mockPrisma, mockMail);
   });

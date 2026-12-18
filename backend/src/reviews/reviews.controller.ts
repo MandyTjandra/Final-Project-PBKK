@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -33,5 +34,16 @@ export class ReviewsController {
     @Body() dto: CreateReviewDto,
   ) {
     return this.reviewsService.create(userId, recipeId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete(':reviewId')
+  async remove(
+    @Param('recipeId') recipeId: string,
+    @Param('reviewId') reviewId: string,
+    @CurrentUser('id') userId: string,
+    @CurrentUser('role') userRole: string,
+  ) {
+    return this.reviewsService.remove(recipeId, reviewId, userId, userRole);
   }
 }

@@ -18,7 +18,10 @@ import { QueryRecipeDto } from './dto/query-recipe.dto.js';
 import { UpdateRecipeDto } from './dto/update-recipe.dto.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
+import { Roles } from '../common/decorators/roles.decorator.js';
+import { Role } from '../common/enums/role.enum.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../common/guards/roles.guard.js';
 
 @Controller('recipes')
 export class RecipesController {
@@ -26,8 +29,8 @@ export class RecipesController {
 
   @Public()
   @Get()
-  async findAll(@Query() query: QueryRecipeDto) {
-    return this.recipesService.findAll(query);
+  async findAll(@Query() query: QueryRecipeDto, @CurrentUser('id') userId?: string) {
+    return this.recipesService.findAll(query, userId);
   }
 
   @Public()
@@ -37,10 +40,22 @@ export class RecipesController {
     return this.recipesService.calculateRatio(dto);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ROASTER, Role.ADMIN)
+  @Post('digest')
+  @HttpCode(HttpStatus.OK)
+  async sendDigest(@CurrentUser('email') userEmail: string) {
+    return this.recipesService.sendWeeklyDigest(userEmail);
+  }
+
   @Public()
   @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.recipesService.findOne(id);
+  async findOne(
+    @Param('id') id: string,
+    @CurrentUser('id') userId?: string,
+    @CurrentUser('role') userRole?: string,
+  ) {
+    return this.recipesService.findOne(id, userId, userRole);
   }
 
   @UseGuards(JwtAuthGuard)

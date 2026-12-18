@@ -32,13 +32,15 @@ export class AuthService {
     }
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
+    // Prevent privilege escalation: public registration only permits BREWER or ROASTER
+    const assignedRole = dto.role === Role.ROASTER ? Role.ROASTER : Role.BREWER;
 
     const user = await this.prisma.user.create({
       data: {
         email: dto.email.toLowerCase(),
         password: hashedPassword,
         name: dto.name,
-        role: dto.role || Role.BREWER,
+        role: assignedRole,
         avatarUrl: dto.avatarUrl,
       },
       select: {

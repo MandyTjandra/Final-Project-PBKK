@@ -50,7 +50,7 @@ export class UpdateRecipeDto {
 
   @Type(() => Number)
   @IsInt()
-  @Min(50)
+  @Min(0)
   @IsOptional()
   waterTempCelsius?: number;
 
