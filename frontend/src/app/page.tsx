@@ -181,6 +181,8 @@ export default function Home() {
   const [newBeanStock, setNewBeanStock] = useState(2500);
   const [newBeanThreshold, setNewBeanThreshold] = useState(500);
   const [newBeanPrice, setNewBeanPrice] = useState(140000);
+  const [newBeanAltitude, setNewBeanAltitude] = useState(1600);
+  const [newBeanBagSize, setNewBeanBagSize] = useState(250);
   const [newBeanNotes, setNewBeanNotes] = useState('Floral, Citrus, Peach');
   const [newBeanDescription, setNewBeanDescription] = useState('');
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string>('');
@@ -390,6 +392,8 @@ export default function Home() {
     setNewBeanStock(2500);
     setNewBeanThreshold(500);
     setNewBeanPrice(140000);
+    setNewBeanAltitude(1600);
+    setNewBeanBagSize(250);
     setNewBeanNotes('Floral, Citrus, Peach');
     setNewBeanDescription('');
     setUploadedImageUrl('');
@@ -406,6 +410,8 @@ export default function Home() {
     setNewBeanStock(bean.stockGrams);
     setNewBeanThreshold(bean.minStockThreshold);
     setNewBeanPrice(bean.price);
+    setNewBeanAltitude(bean.altitudeMasl ?? 1600);
+    setNewBeanBagSize(bean.bagSizeGrams || 250);
     setNewBeanNotes(bean.tastingNotes);
     setNewBeanDescription(bean.description || '');
     setUploadedImageUrl(bean.imageUrl || '');
@@ -519,10 +525,11 @@ export default function Home() {
         varietal: newBeanVarietal,
         process: newBeanProcess,
         roastLevel: newBeanRoast,
-        altitudeMasl: 1600,
+        altitudeMasl: Number(newBeanAltitude),
         stockGrams: Number(newBeanStock),
         minStockThreshold: Number(newBeanThreshold),
         price: Number(newBeanPrice),
+        bagSizeGrams: Number(newBeanBagSize),
         description: newBeanDescription || undefined,
         tastingNotes: newBeanNotes,
         imageUrl: uploadedImageUrl || 'https://images.unsplash.com/photo-1587734195503-904fca47e0e9?w=600',
@@ -1326,7 +1333,9 @@ export default function Home() {
 
                       <div className="flex items-center justify-between pt-1">
                         <div>
-                          <div className="text-[10px] font-mono uppercase tracking-wider text-stone-500">250g Bag</div>
+                          <div className="text-[10px] font-mono uppercase tracking-wider text-stone-500">
+                            {bean.bagSizeGrams || 250}g Bag
+                          </div>
                           <div className="font-mono text-sm font-bold text-amber-300">
                             Rp {bean.price.toLocaleString('id-ID')}
                           </div>
@@ -2155,39 +2164,47 @@ export default function Home() {
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <div className="flex items-center bg-stone-950 border border-stone-800 rounded-xl p-1 shadow-inner">
-                            <button
-                              onClick={() => handleUpdateStock(bean.id, bean.stockGrams, -bagSize)}
-                              disabled={bean.stockGrams < bagSize}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg bg-stone-900 hover:bg-rose-950/60 text-stone-300 hover:text-rose-400 font-black text-xs disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                            >
-                              -1
-                            </button>
-                            <span className="px-3 text-xs font-mono font-black text-amber-400">
-                              {totalBags} <span className="text-[10px] text-stone-500 font-sans">bags</span>
-                            </span>
-                            <button
-                              onClick={() => handleUpdateStock(bean.id, bean.stockGrams, bagSize)}
-                              className="w-8 h-8 flex items-center justify-center rounded-lg bg-stone-900 hover:bg-emerald-950/60 text-stone-300 hover:text-emerald-400 font-black text-xs transition-all"
-                            >
-                              +1
-                            </button>
-                          </div>
+                          {canEditBean ? (
+                            <>
+                              <div className="flex items-center bg-stone-950 border border-stone-800 rounded-xl p-1 shadow-inner">
+                                <button
+                                  onClick={() => handleUpdateStock(bean.id, bean.stockGrams, -bagSize)}
+                                  disabled={bean.stockGrams < bagSize}
+                                  className="w-8 h-8 flex items-center justify-center rounded-lg bg-stone-900 hover:bg-rose-950/60 text-stone-300 hover:text-rose-400 font-black text-xs disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                                >
+                                  -1
+                                </button>
+                                <span className="px-3 text-xs font-mono font-black text-amber-400">
+                                  {totalBags} <span className="text-[10px] text-stone-500 font-sans">bags</span>
+                                </span>
+                                <button
+                                  onClick={() => handleUpdateStock(bean.id, bean.stockGrams, bagSize)}
+                                  className="w-8 h-8 flex items-center justify-center rounded-lg bg-stone-900 hover:bg-emerald-950/60 text-stone-300 hover:text-emerald-400 font-black text-xs transition-all"
+                                >
+                                  +1
+                                </button>
+                              </div>
 
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => handleUpdateStock(bean.id, bean.stockGrams, -200)}
-                              className="px-2.5 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700 rounded-lg text-[11px] font-bold transition-all"
-                            >
-                              -200g
-                            </button>
-                            <button
-                              onClick={() => handleUpdateStock(bean.id, bean.stockGrams, 1000)}
-                              className="px-2.5 py-1.5 bg-amber-600/15 hover:bg-amber-600/25 text-amber-400 border border-amber-500/30 rounded-lg text-[11px] font-extrabold transition-all"
-                            >
-                              +1kg
-                            </button>
-                          </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  onClick={() => handleUpdateStock(bean.id, bean.stockGrams, -200)}
+                                  className="px-2.5 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700 rounded-lg text-[11px] font-bold transition-all"
+                                >
+                                  -200g
+                                </button>
+                                <button
+                                  onClick={() => handleUpdateStock(bean.id, bean.stockGrams, 1000)}
+                                  className="px-2.5 py-1.5 bg-amber-600/15 hover:bg-amber-600/25 text-amber-400 border border-amber-500/30 rounded-lg text-[11px] font-extrabold transition-all"
+                                >
+                                  +1kg
+                                </button>
+                              </div>
+                            </>
+                          ) : (
+                            <span className="text-[11px] font-mono text-stone-500">
+                              Managed by {bean.roaster?.name || 'other roastery'} (Read-only)
+                            </span>
+                          )}
                         </div>
                       </div>
                     );
@@ -2268,50 +2285,56 @@ export default function Home() {
                                 {bean.minStockThreshold.toLocaleString('id-ID')}g
                               </td>
                               <td className="py-4 px-4">
-                                <div className="flex items-center gap-2">
-                                  {/* Bag Increment/Decrement Counter */}
-                                  <div className="flex items-center bg-stone-950 border border-stone-800 rounded-xl p-1 shadow-inner">
-                                    <button
-                                      onClick={() => handleUpdateStock(bean.id, bean.stockGrams, -bagSize)}
-                                      disabled={bean.stockGrams < bagSize}
-                                      title={`Minus 1 Bag (-${bagSize}g)`}
-                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-stone-900 hover:bg-rose-950/60 text-stone-300 hover:text-rose-400 font-black disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                                    >
-                                      -1
-                                    </button>
-                                    <span
-                                      className="px-2.5 text-xs font-mono font-black text-amber-400 flex items-center gap-1"
-                                      title="Total bags in inventory"
-                                    >
-                                      {totalBags} <span className="text-[10px] text-stone-500 font-sans">bags</span>
-                                    </span>
-                                    <button
-                                      onClick={() => handleUpdateStock(bean.id, bean.stockGrams, bagSize)}
-                                      title={`Plus 1 Bag (+${bagSize}g)`}
-                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-stone-900 hover:bg-emerald-950/60 text-stone-300 hover:text-emerald-400 font-black transition-all"
-                                    >
-                                      +1
-                                    </button>
-                                  </div>
+                                {canEditBean ? (
+                                  <div className="flex items-center gap-2">
+                                    {/* Bag Increment/Decrement Counter */}
+                                    <div className="flex items-center bg-stone-950 border border-stone-800 rounded-xl p-1 shadow-inner">
+                                      <button
+                                        onClick={() => handleUpdateStock(bean.id, bean.stockGrams, -bagSize)}
+                                        disabled={bean.stockGrams < bagSize}
+                                        title={`Minus 1 Bag (-${bagSize}g)`}
+                                        className="w-7 h-7 flex items-center justify-center rounded-lg bg-stone-900 hover:bg-rose-950/60 text-stone-300 hover:text-rose-400 font-black disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                                      >
+                                        -1
+                                      </button>
+                                      <span
+                                        className="px-2.5 text-xs font-mono font-black text-amber-400 flex items-center gap-1"
+                                        title="Total bags in inventory"
+                                      >
+                                        {totalBags} <span className="text-[10px] text-stone-500 font-sans">bags</span>
+                                      </span>
+                                      <button
+                                        onClick={() => handleUpdateStock(bean.id, bean.stockGrams, bagSize)}
+                                        title={`Plus 1 Bag (+${bagSize}g)`}
+                                        className="w-7 h-7 flex items-center justify-center rounded-lg bg-stone-900 hover:bg-emerald-950/60 text-stone-300 hover:text-emerald-400 font-black transition-all"
+                                      >
+                                        +1
+                                      </button>
+                                    </div>
 
-                                  {/* Quick shortcuts */}
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      onClick={() => handleUpdateStock(bean.id, bean.stockGrams, -200)}
-                                      title="Deduct 200g (Sample)"
-                                      className="px-2 py-1 bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white border border-stone-700 rounded-lg text-[10px] font-bold transition-all"
-                                    >
-                                      -200g
-                                    </button>
-                                    <button
-                                      onClick={() => handleUpdateStock(bean.id, bean.stockGrams, 1000)}
-                                      title="Add 1,000g (Roast Batch)"
-                                      className="px-2 py-1 bg-amber-600/15 hover:bg-amber-600/25 text-amber-400 border border-amber-500/30 rounded-lg text-[10px] font-extrabold transition-all"
-                                    >
-                                      +1kg
-                                    </button>
+                                    {/* Quick shortcuts */}
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        onClick={() => handleUpdateStock(bean.id, bean.stockGrams, -200)}
+                                        title="Deduct 200g (Sample)"
+                                        className="px-2 py-1 bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white border border-stone-700 rounded-lg text-[10px] font-bold transition-all"
+                                      >
+                                        -200g
+                                      </button>
+                                      <button
+                                        onClick={() => handleUpdateStock(bean.id, bean.stockGrams, 1000)}
+                                        title="Add 1,000g (Roast Batch)"
+                                        className="px-2 py-1 bg-amber-600/15 hover:bg-amber-600/25 text-amber-400 border border-amber-500/30 rounded-lg text-[10px] font-extrabold transition-all"
+                                      >
+                                        +1kg
+                                      </button>
+                                    </div>
                                   </div>
-                                </div>
+                                ) : (
+                                  <span className="text-[11px] font-mono text-stone-500">
+                                    {bean.roaster?.name || 'Other Roastery'} (Read-only)
+                                  </span>
+                                )}
                               </td>
                               <td className="py-4 px-5 text-right">
                                 {canEditBean ? (
@@ -3007,6 +3030,29 @@ export default function Home() {
                     min="0"
                     value={newBeanPrice}
                     onChange={(e) => setNewBeanPrice(Number(e.target.value))}
+                    className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-stone-400 block mb-1">Altitude (MASL)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newBeanAltitude}
+                    onChange={(e) => setNewBeanAltitude(Number(e.target.value))}
+                    className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-stone-400 block mb-1">Bag Size (Grams)</label>
+                  <input
+                    type="number"
+                    min="50"
+                    value={newBeanBagSize}
+                    onChange={(e) => setNewBeanBagSize(Number(e.target.value))}
                     className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
                   />
                 </div>
