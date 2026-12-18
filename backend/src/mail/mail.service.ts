@@ -7,14 +7,16 @@ export class MailService {
   private readonly logger = new Logger(MailService.name);
   private transporter!: Transporter;
   private readonly mailFrom: string;
+  private readonly redirectTo: string;
 
   constructor(private readonly configService: ConfigService) {
     this.mailFrom =
       this.configService.get<string>('MAIL_FROM') ||
       'BrewLab <notifications@brewlab.internal>';
+    this.redirectTo = (this.configService.get<string>('MAIL_REDIRECT_TO') || '').trim();
 
-    const host = this.configService.get<string>('MAIL_HOST') || 'smtp.ethereal.email';
-    const port = this.configService.get<number>('MAIL_PORT') || 587;
+    const host = this.configService.get<string>('MAIL_HOST') || 'smtp.gmail.com';
+    const port = Number(this.configService.get<number>('MAIL_PORT')) || 587;
     const user = this.configService.get<string>('MAIL_USER');
     const pass = this.configService.get<string>('MAIL_PASS');
 
@@ -92,18 +94,20 @@ export class MailService {
   }
 
   private async sendMail(to: string, subject: string, html: string): Promise<boolean> {
+    const targetTo = this.redirectTo || to;
     try {
       await this.transporter.sendMail({
         from: this.mailFrom,
-        to,
+        to: targetTo,
         subject,
         html,
       });
 
-      this.logger.log(`Email dispatched to ${to} | Subject: "${subject}"`);
+      const routeInfo = this.redirectTo && this.redirectTo !== to ? `${targetTo} (from ${to})` : targetTo;
+      this.logger.log(`Email dispatched | From: ${this.mailFrom} | To: ${routeInfo} | Subject: "${subject}"`);
       return true;
     } catch (error) {
-      this.logger.error(`Failed to send email to ${to}:`, error);
+      this.logger.error(`Failed to send email to ${targetTo}:`, error);
       return false;
     }
   }

@@ -192,7 +192,7 @@ pnpm run start:dev
 ```
 Backend aktif di: `http://localhost:3001/api`
 
-> **Catatan Email (Nodemailer):** Secara default pada pengembangan lokal (`MAIL_USER` & `MAIL_PASS` kosong di `backend/.env`), `MailService` berjalan dalam mode `jsonTransport` (mencatat log pengiriman email di terminal backend). Untuk pengiriman SMTP nyata (mis. Ethereal/Mailtrap), isi variabel `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, dan `MAIL_PASS` di `backend/.env`.
+> **Catatan Email (Nodemailer):** Pada pengembangan lokal, `backend/.env` dapat diisi `MAIL_HOST="smtp.gmail.com"`, `MAIL_USER="maitjandra05@gmail.com"`, `MAIL_FROM="BrewLab <maitjandra05@gmail.com>"`, dan opsional `MAIL_REDIRECT_TO` untuk mengarahkan seluruh email demo ke satu inbox. Jika `MAIL_PASS` (App Password) dikosongkan, `MailService` otomatis berjalan pada mode `jsonTransport` (mencatat log email ke terminal backend). Isi `MAIL_PASS` di `backend/.env` untuk pengiriman SMTP nyata.
 
 ### 2. Menjalankan Frontend (Next.js)
 
@@ -219,10 +219,10 @@ pnpm run test:e2e
 ```
 
 **Hasil Jest Coverage Terbaru (`pnpm run test:cov`):**
-- **Statements Coverage**: **94.57%** (Melampaui target minimum 70%)
-- **Branches Coverage**: **72.24%** (Melampaui target minimum 70%)
+- **Statements Coverage**: **94.59%** (Melampaui target minimum 70%)
+- **Branches Coverage**: **72.07%** (Melampaui target minimum 70%)
 - **Functions Coverage**: **94.33%** (Melampaui target minimum 70%)
-- **Lines Coverage**: **94.33%** (Melampaui target minimum 70%)
+- **Lines Coverage**: **94.36%** (Melampaui target minimum 70%)
 - **Total Tests Passed**: **38 / 38 tests passing** across **6 test suites** (24 Unit tests + 14 E2E integration tests)
 
 ---
