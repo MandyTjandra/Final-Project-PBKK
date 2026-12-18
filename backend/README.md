@@ -6,6 +6,7 @@ Untuk dokumentasi lengkap proyek, User Stories, dan Diagram Database Schema, lih
 ## Setup & Menjalankan Server
 
 ```bash
+cp .env.example .env    # (Windows PowerShell: Copy-Item .env.example .env)
 pnpm install
 pnpm exec prisma db push
 pnpm run db:seed

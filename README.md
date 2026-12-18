@@ -185,6 +185,7 @@ erDiagram
 
 ```bash
 cd backend
+cp .env.example .env    # (Windows PowerShell: Copy-Item .env.example .env)
 pnpm install
 pnpm exec prisma db push
 pnpm run db:seed
@@ -220,7 +221,7 @@ pnpm run test:e2e
 
 **Hasil Jest Coverage Terbaru (`pnpm run test:cov`):**
 - **Statements Coverage**: **94.59%** (Melampaui target minimum 70%)
-- **Branches Coverage**: **72.07%** (Melampaui target minimum 70%)
+- **Branches Coverage**: **71.87%** (Melampaui target minimum 70%)
 - **Functions Coverage**: **94.33%** (Melampaui target minimum 70%)
 - **Lines Coverage**: **94.36%** (Melampaui target minimum 70%)
 - **Total Tests Passed**: **38 / 38 tests passing** across **6 test suites** (24 Unit tests + 14 E2E integration tests)

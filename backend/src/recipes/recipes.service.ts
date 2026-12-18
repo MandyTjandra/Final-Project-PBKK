@@ -215,7 +215,7 @@ export class RecipesService {
     return this.prisma.brewRecipe.create({
       data: {
         userId,
-        coffeeBeanId: dto.coffeeBeanId,
+        coffeeBeanId: dto.coffeeBeanId || null,
         title: dto.title,
         method: dto.method,
         grindSize: dto.grindSize,
@@ -281,7 +281,7 @@ export class RecipesService {
       return tx.brewRecipe.update({
         where: { id },
         data: {
-          ...(dto.coffeeBeanId !== undefined && { coffeeBeanId: dto.coffeeBeanId }),
+          ...(dto.coffeeBeanId !== undefined && { coffeeBeanId: dto.coffeeBeanId || null }),
           ...(dto.title !== undefined && { title: dto.title }),
           ...(dto.method !== undefined && { method: dto.method }),
           ...(dto.grindSize !== undefined && { grindSize: dto.grindSize }),

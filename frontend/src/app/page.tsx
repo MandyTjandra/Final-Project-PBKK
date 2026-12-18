@@ -156,6 +156,7 @@ export default function Home() {
   const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
   const [newRecipeTitle, setNewRecipeTitle] = useState('');
   const [newRecipeDescription, setNewRecipeDescription] = useState('');
+  const [newRecipeBeanId, setNewRecipeBeanId] = useState('');
   const [newRecipeMethod, setNewRecipeMethod] = useState<BrewMethod>('V60');
   const [newRecipeDifficulty, setNewRecipeDifficulty] = useState<Difficulty>('BEGINNER');
   const [newRecipeIsPublic, setNewRecipeIsPublic] = useState(true);
@@ -284,15 +285,23 @@ export default function Home() {
     }
   }, [calcDose, calcRatio, calcMethod]);
 
-  // Hydrate saved user on mount
+  // Hydrate saved user on mount & sync with backend session
   useEffect(() => {
     const savedUser = localStorage.getItem('brewlab_user');
     if (!savedUser) return;
     let cancelled = false;
-    Promise.resolve().then(() => {
+    Promise.resolve().then(async () => {
       if (cancelled) return;
       try {
         setCurrentUser(JSON.parse(savedUser) as User);
+        const verified = await api.getMe();
+        if (cancelled) return;
+        if (verified) {
+          setCurrentUser(verified);
+          localStorage.setItem('brewlab_user', JSON.stringify(verified));
+        } else if (!localStorage.getItem('brewlab_access_token')) {
+          setCurrentUser(null);
+        }
       } catch {
         // Ignore invalid stored user JSON
       }
@@ -369,6 +378,7 @@ export default function Home() {
       const res = await api.login({ email, password: 'password123' });
       setCurrentUser(res.user);
       showNotification(`Switched session to ${res.user.name} (${role})`);
+      void loadData();
     } catch {
       showNotification('Quick login failed. Verify backend is active.', 'error');
     }
@@ -380,6 +390,7 @@ export default function Home() {
     setFavoritesOnly(false);
     setMineOnly(false);
     showNotification('Logged out successfully');
+    void loadData();
   };
 
   const openCreateBeanModal = () => {
@@ -422,6 +433,7 @@ export default function Home() {
     setEditingRecipeId(null);
     setNewRecipeTitle('');
     setNewRecipeDescription('');
+    setNewRecipeBeanId('');
     setNewRecipeMethod(preset?.method ?? 'V60');
     setNewRecipeDifficulty('BEGINNER');
     setNewRecipeIsPublic(true);
@@ -444,6 +456,7 @@ export default function Home() {
       setEditingRecipeId(fullRecipe.id);
       setNewRecipeTitle(fullRecipe.title);
       setNewRecipeDescription(fullRecipe.description || '');
+      setNewRecipeBeanId(fullRecipe.coffeeBeanId || '');
       setNewRecipeMethod(fullRecipe.method);
       setNewRecipeDifficulty(fullRecipe.difficulty);
       setNewRecipeIsPublic(fullRecipe.isPublic ?? true);
@@ -490,6 +503,7 @@ export default function Home() {
       setAuthEmail('');
       setAuthPassword('');
       setAuthName('');
+      void loadData();
     } catch (err: unknown) {
       setAuthError(getErrorMessage(err, 'Authentication failed'));
     }
@@ -572,6 +586,7 @@ export default function Home() {
     try {
       const totalWater = Math.round(newRecipeDose * newRecipeRatio);
       const payload = {
+        coffeeBeanId: editingRecipeId ? newRecipeBeanId : newRecipeBeanId || undefined,
         title: newRecipeTitle,
         description: newRecipeDescription || undefined,
         method: newRecipeMethod,
@@ -2433,6 +2448,12 @@ export default function Home() {
                     <span>Recipe by {selectedRecipe.user?.name || 'Barista'}</span>
                     <span>·</span>
                     <span>Grind: {selectedRecipe.grindSize}</span>
+                    {selectedRecipe.coffeeBean && (
+                      <>
+                        <span>·</span>
+                        <span className="text-amber-300 font-semibold">Bean: {selectedRecipe.coffeeBean.name}</span>
+                      </>
+                    )}
                   </div>
                 </div>
                 <button
@@ -2696,6 +2717,22 @@ export default function Home() {
                   onChange={(e) => setNewRecipeDescription(e.target.value)}
                   className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
                 />
+              </div>
+
+              <div>
+                <label className="text-xs text-stone-400 block mb-1">Pair with Single-Origin Bean (Optional)</label>
+                <select
+                  value={newRecipeBeanId}
+                  onChange={(e) => setNewRecipeBeanId(e.target.value)}
+                  className="w-full bg-stone-950 border border-stone-800 px-3 py-2 rounded-xl text-xs text-stone-200"
+                >
+                  <option value="">-- Any / Not specified --</option>
+                  {inventoryBeans.map((bean) => (
+                    <option key={bean.id} value={bean.id}>
+                      {bean.name} ({bean.origin})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
