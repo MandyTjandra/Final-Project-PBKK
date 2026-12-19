@@ -193,7 +193,7 @@ pnpm run start:dev
 ```
 Backend aktif di: `http://localhost:3001/api`
 
-> **Catatan Email (Nodemailer):** Pada pengembangan lokal, `backend/.env` dapat diisi `MAIL_HOST="smtp.gmail.com"`, `MAIL_USER="maitjandra05@gmail.com"`, `MAIL_FROM="BrewLab <maitjandra05@gmail.com>"`, dan opsional `MAIL_REDIRECT_TO` untuk mengarahkan seluruh email demo ke satu inbox. Jika `MAIL_PASS` (App Password) dikosongkan, `MailService` otomatis berjalan pada mode `jsonTransport` (mencatat log email ke terminal backend). Isi `MAIL_PASS` di `backend/.env` untuk pengiriman SMTP nyata.
+> **Catatan Email (Nodemailer):** Secara default pada pengembangan lokal (`MAIL_USER` & `MAIL_PASS` kosong di `backend/.env`), `MailService` otomatis berjalan pada mode `jsonTransport` (mencatat log pengiriman email di terminal backend tanpa memerlukan kredensial SMTP). Untuk pengiriman SMTP nyata (mis. Gmail App Password / Ethereal / Mailtrap), isi `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, dan opsional `MAIL_REDIRECT_TO` di `backend/.env`.
 
 ### 2. Menjalankan Frontend (Next.js)
 
