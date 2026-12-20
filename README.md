@@ -263,12 +263,14 @@ Final-Project-PBKK/
 │   │   ├── lib/api.ts           # REST API client + auto refresh token
 │   │   └── types/index.ts       # TypeScript interfaces
 │   └── package.json
-├── youtube.link                 # Link video unlisted YouTube
+├── links.txt                    # Link video unlisted YouTube & repositori GitHub
 └── README.md                    # Dokumentasi lengkap proyek
 ```
 
 ---
 
-## 🎥 Video Presentasi
+## 🔗 Video Presentasi & Repositori
 
-Link video YouTube (Unlisted): Lihat file [`youtube.link`](youtube.link).
+- **YouTube (Unlisted):** https://youtu.be/VkP1KI3yDOo
+- **GitHub Repository:** https://github.com/MandyTjandra/Final-Project-PBKK
+- **Daftar Link:** [`links.txt`](links.txt)
